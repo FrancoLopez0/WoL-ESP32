@@ -36,7 +36,7 @@ void saveConfigCallback () {
 
 // --- MANEJO DE ARCHIVOS (LittleFS) ---
 void saveConfigFile() {
-  DynamicJsonDocument json(512);
+  JsonDocument json;
   json["bot_token"] = bot_token;
   json["chat_id"] = chat_id;
   json["pc_mac"] = pc_mac;
@@ -53,7 +53,7 @@ void loadConfigFile() {
   if (LittleFS.exists("/config.json")) {
     File configFile = LittleFS.open("/config.json", "r");
     if (configFile) {
-      DynamicJsonDocument json(512);
+      JsonDocument json;
       DeserializationError error = deserializeJson(json, configFile);
       if (!error) {
         strcpy(bot_token, json["bot_token"]);
