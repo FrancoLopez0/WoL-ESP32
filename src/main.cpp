@@ -9,7 +9,8 @@
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <DNSServer.h>
-#include <WiFiManager.h>          
+#include <WiFiManager.h>   
+#include <ESP32Ping.h>       
 
 char bot_token[50];
 char chat_id[15];
@@ -24,6 +25,12 @@ UniversalTelegramBot *bot;
 WiFiUDP udp;
 WakeOnLan wol(udp);
 WebServer server(80);
+
+bool esperando_pc = false;
+unsigned long tiempo_inicio_wol = 0;
+unsigned long ultimo_intento_ping = 0;
+const unsigned long TIMEOUT_WOL = 180000;   // 3 minutos (en milisegundos) de límite
+const unsigned long INTERVALO_PING = 5000;
 
 unsigned long lastTimeBotRan;
 bool pc_status_confirmado = false;
@@ -86,9 +93,14 @@ void handleNewMessages(int numNewMessages) {
       bot->sendMessage(id, welcome, "");
     }
     
-    if (text == "/encender") {
+   if (text == "/encender") {
       wol.sendMagicPacket(pc_mac);
-      bot->sendMessage(id, "🚀 WoL enviado a: " + String(pc_hostname), "");
+      bot->sendMessage(id, "🚀 WoL enviado a: " + String(pc_hostname) + "\n⏳ Esperando a que la PC responda en la red...", "");
+      
+      // Iniciamos la rutina de monitoreo
+      esperando_pc = true;
+      tiempo_inicio_wol = millis();
+      ultimo_intento_ping = millis(); 
     }
 
     if (text == "/reset_wifi") {
@@ -165,11 +177,43 @@ void setup() {
   Serial.println("---------------------------");
 }
 
+// void loop() {
+//   server.handleClient();
+//   if (millis() > lastTimeBotRan + 1000) {
+//     int numNewMessages = bot->getUpdates(bot->last_message_received + 1);
+//     handleNewMessages(numNewMessages);
+//     lastTimeBotRan = millis();
+//   }
+// }
 void loop() {
   server.handleClient();
+  
+  // Tu lógica de Telegram existente
   if (millis() > lastTimeBotRan + 1000) {
     int numNewMessages = bot->getUpdates(bot->last_message_received + 1);
     handleNewMessages(numNewMessages);
     lastTimeBotRan = millis();
+  }
+
+  // --- NUEVA LÓGICA DE PING ---
+  if (esperando_pc) {
+    if (millis() - ultimo_intento_ping >= INTERVALO_PING) {
+      ultimo_intento_ping = millis();
+      Serial.println("Haciendo Ping a la PC...");
+
+      // El '1' indica que mande un solo paquete de Ping por ciclo para no trabar el ESP32
+      bool ping_exitoso = Ping.ping(pc_hostname, 1); 
+
+      if (ping_exitoso) {
+        Serial.println("Ping exitoso. PC encendida.");
+        bot->sendMessage(chat_id, "✅ **PC encendida y conectada a la red (Ping OK)**", "Markdown");
+        esperando_pc = false; // Ya prendió, apagamos la bandera
+      } 
+      else if (millis() - tiempo_inicio_wol >= TIMEOUT_WOL) {
+        Serial.println("Timeout de Ping.");
+        bot->sendMessage(chat_id, "❌ **Tiempo de espera agotado.** La PC no respondió al Ping después de 3 minutos.", "Markdown");
+        esperando_pc = false; // Cancelamos la búsqueda
+      }
+    }
   }
 }
