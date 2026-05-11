@@ -31,6 +31,8 @@ unsigned long tiempo_inicio_wol = 0;
 unsigned long ultimo_intento_ping = 0;
 const unsigned long TIMEOUT_WOL = 180000;   // 3 minutos (en milisegundos) de límite
 const unsigned long INTERVALO_PING = 5000;
+//const char *pc_ip = "192.168.0.93";
+IPAddress ip_descubierta;
 
 unsigned long lastTimeBotRan;
 bool pc_status_confirmado = false;
@@ -111,6 +113,16 @@ void handleNewMessages(int numNewMessages) {
       ESP.restart();
     }
   }
+}
+void find_ip(){
+    ip_descubierta = MDNS.queryHost(pc_hostname);
+      if (ip_descubierta.toString() != "0.0.0.0") {
+        Serial.print("¡IP encontrada automáticamente!: ");
+        Serial.println(ip_descubierta);
+    } 
+    else {
+      Serial.println("Buscando la PC en la red...");
+    }  
 }
 
 void setup() {
@@ -199,10 +211,19 @@ void loop() {
   if (esperando_pc) {
     if (millis() - ultimo_intento_ping >= INTERVALO_PING) {
       ultimo_intento_ping = millis();
+      find_ip();
+    //   ip_descubierta = MDNS.queryHost(pc_hostname);
+    //   if (ip_descubierta.toString() != "0.0.0.0") {
+    //     Serial.print("¡IP encontrada automáticamente!: ");
+    //     Serial.println(ip_descubierta);
+    // } 
+    // else {
+    //   Serial.println("Buscando la PC en la red...");
+    // }  
       Serial.println("Haciendo Ping a la PC...");
-
+      
       // El '1' indica que mande un solo paquete de Ping por ciclo para no trabar el ESP32
-      bool ping_exitoso = Ping.ping(pc_hostname, 1); 
+      bool ping_exitoso = Ping.ping(ip_descubierta, 1); 
 
       if (ping_exitoso) {
         Serial.println("Ping exitoso. PC encendida.");
